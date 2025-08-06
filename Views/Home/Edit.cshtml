@@ -1,0 +1,502 @@
+﻿@model Invoice
+
+@{
+    ViewData["Title"] = "InvoiceDetails" + " # " + @Model.SalonInvoiceSequence;
+    string lang = System.Globalization.CultureInfo.CurrentCulture.Name;
+}
+
+<!-- Include SweetAlert2 CSS and JS -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+
+<section class="hero is-light">
+    <div class="heading">
+        <h1 class="title">تفاصيل الفاتورة</h1><h5 class="subtitle">  # @Model.SalonInvoiceSequence</h5>
+    </div>
+</section>
+
+<div class="box box-good">
+    <div class="box-content">
+        <div class="columns is-desktop is-mobile">
+            <div class="column is-4">
+                <div class="content">
+                    <ul class="list-group invoice-list" id="invoice-details">
+                        <li class="list-group-item">
+                            اسم الزبون:&nbsp;<b id="customer-name">@Model.OrderListService.Customer.Name</b>
+                        </li>
+                        <li class="list-group-item">
+                            رقم الهاتف:&nbsp;<b id="customer-phone">@Model.OrderListService.Customer.Phone</b>
+                        </li>
+                        <li class="list-group-item">
+                            البريد الالكتروني:&nbsp;<b id="customer-email">@Model.OrderListService.Customer.Email</b>
+                        </li>
+                        <li class="list-group-item">
+                            التاريخ:&nbsp;<b id="date-added">@Model.DateAdded</b>
+                        </li>
+                        @if (string.IsNullOrEmpty(Model.Description) == false)
+                        {
+                            <li class="list-group-item">
+                                الوصف:&nbsp;<b id="description">@Model.Description</b>
+                            </li>
+                        }
+                    </ul>
+                    <div class="notification print-note">
+                        <a href="#" class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2" onclick="print(@Model.Id);">
+                            <i class="fa fa-print"></i>
+                            طباعة الفاتورة
+                        </a>
+                        @if (Model.IsOpen)
+                        {
+                            <a class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2" onclick="print(@Model.Id, true, @Model.Total);">
+                                <i class="fa fa-newspaper-o"></i>
+                                تحصيل الفاتورة
+                            </a>
+                            <a asp-controller="Home" asp-action="EditOrder" asp-route-id="@Model.OrderListServiceId" class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2">
+                                <i class="fas fa-edit"></i>
+                                تعديل الفاتورة
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="column is-4">
+                <ul class="list-group invoice-list">
+                    <li class="list-group-item">
+                        مقدار الخصم:&nbsp;<b id="discount">@Math.Round(Model.Discount, 1)</b>
+                    </li>
+                    <li class="list-group-item">
+                        المبلغ الاجمالي بعد الخصم:&nbsp;<b id="subtotal">@Math.Round(Model.SubTotal, 1)</b>
+                    </li>
+                    <li class="list-group-item">
+                        نسبة الضريبة:&nbsp;<b id="tax-percentage">@Model.TaxPercentage</b>
+                    </li>
+                    <li class="list-group-item">
+                        المبلغ المطلوب بعد الضريبة:&nbsp;<b id="total">@Model.Total</b>
+                    </li>
+                    @if (Model.PaymentMethod != null)
+                    {
+                        <li class="list-group-item">
+                            طريقة الدفع:&nbsp;<b id="payment-method">@Model.PaymentMethod</b>
+                        </li>
+                    }
+                </ul>
+            </div>
+            <div class="column">
+                <div class="has-text-right">
+                    <img id="qr-code" src="@String.Format("data:image/png;base64,{0}", Convert.ToBase64String(ViewBag.QR))" height="200" width="200" />
+                </div>
+            </div>
+        </div>
+        @if (Model.OrderListService.Items.Any())
+        {
+            <div class="columns is-desktop">
+                <div class="column is-12">
+                    <div class="table-is-responsive">
+                        <h3 class="title" style="text-align:center">الخدمات</h3>
+                        <table class="responsive-table is-accent mb-40" id="services-table">
+                            <tr>
+                                <th class="has-text-white">#</th>
+                                <th class="has-text-white">الخدمة</th>
+                                <th class="has-text-white">الساعة</th>
+                                <th class="has-text-white">التاريخ</th>
+                                <th class="has-text-white">الكمية</th>
+                                <th class="has-text-white">السعر</th>
+                                <th class="has-text-white">الوصف</th>
+                            </tr>
+                            @{
+                                var i = 1;
+                            }
+                            @foreach (var item in Model.OrderListService.Items)
+                            {
+                                <tr>
+                                    <td>@i</td>
+                                    <td>
+                                        @{
+                                            decimal totalPriceForServices = item.Total;
+                                            <text>@item.Service.Name</text>
+                                        }
+                                    </td>
+                                    <td>@string.Format("{0: H:mm}", Model.OrderListService.ReservationDate)</td>
+                                    <td>@string.Format("{0:D}", Model.DateAdded)</td>
+                                    <td>@item.Quantity</td>
+                                    <td>@Math.Round(totalPriceForServices, 2)</td>
+                                    <td>@item.Description</td>
+                                </tr>
+                                i++;
+                            }
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal for payment collection -->
+<div class="modal" id="paymentModal">
+    <div class="modal-background"></div>
+    <div class="modal-card">
+        <header class="modal-card-head">
+            <p class="modal-card-title">تحصيل الفاتورة</p>
+            <button class="delete" aria-label="close" onclick="closeModal()"></button>
+        </header>
+        <section class="modal-card-body">
+            <form id="paymentForm">
+                <div class="field">
+                    <label class="label" for="invoiceId">رقم الفاتورة</label>
+                    <div class="control">
+                        <input class="input" type="text" id="invoiceId" readonly>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="toPaid">المبلغ المستحق</label>
+                    <div class="control">
+                        <input readonly class="input" type="number" id="toPaid" step="0.01" min="0">
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="amountPaid">المبلغ المدفوع</label>
+                    <div class="control">
+                        <input class="input" type="number" id="amountPaid" step="0.01" min="0" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="paymentMethod">طريقة الدفع</label>
+                    <div class="control">
+                        <div class="select is-fullwidth">
+                            <select id="paymentMethod" required>
+                                <option value="" disabled selected>اختر طريقة الدفع</option>
+                                <option value="cash">نقدي</option>
+                                <option value="credit_card">بطاقة ائتمان</option>
+                                <option value="bank_transfer">تحويل بنكي</option>
+                                <option value="mobile_payment">دفع عبر الهاتف</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="paymentDate">تاريخ الدفع</label>
+                    <div class="control">
+                        <input class="input" type="date" id="paymentDate" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="notes">ملاحظات</label>
+                    <div class="control">
+                        <textarea class="textarea" id="notes" rows="4"></textarea>
+                    </div>
+                </div>
+            </form>
+        </section>
+        <footer class="modal-card-foot">
+            <button class="button is-danger" onclick="closeModal()">إلغاء</button>
+            <button class="button is-primary" onclick="submitPayment()">تأكيد الدفع</button>
+        </footer>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id = localStorage.getItem('offlineEditInvoiceId') || urlParams.get('id');
+
+            if (!navigator.onLine && id) {
+                try {
+                    if (!db) {
+                        await initDB();
+                    }
+                    const result = db.exec('SELECT data, signature, hash FROM Invoices WHERE id = ?', [id]);
+                    if (result && result[0] && result[0].values.length) {
+                        const [encryptedData, signature, hash] = result[0].values[0];
+                        const expectedHash = createDataHash(encryptedData);
+                        if (expectedHash !== hash) {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'خطأ',
+                                text: 'تلاعب محتمل في بيانات الفاتورة',
+                                confirmButtonText: 'موافق'
+                            });
+                            return;
+                        }
+                        const invoiceData = JSON.parse(decryptData(encryptedData));
+                        if (!verifySignature(JSON.stringify(invoiceData), signature)) {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'خطأ',
+                                text: 'توقيع غير صالح للفاتورة',
+                                confirmButtonText: 'موافق'
+                            });
+                            return;
+                        }
+
+                        // Populate invoice details
+                        document.getElementById('customer-name').textContent = invoiceData.CustomerName || 'غير محدد';
+                        document.getElementById('customer-phone').textContent = invoiceData.CustomerPhone || 'غير محدد';
+                        document.getElementById('customer-email').textContent = invoiceData.CustomerEmail || 'غير محدد';
+                        document.getElementById('date-added').textContent = new Date(invoiceData.DateAdded).toLocaleString('ar-EG');
+                        const descriptionEl = document.getElementById('description');
+                        if (descriptionEl) {
+                            descriptionEl.textContent = invoiceData.Description || '-';
+                        }
+                        document.getElementById('discount').textContent = invoiceData.Discount?.toFixed(1) || '0.0';
+                        document.getElementById('subtotal').textContent = invoiceData.SubTotal?.toFixed(1) || '0.0';
+                        document.getElementById('tax-percentage').textContent = invoiceData.TaxPercentage || '0.15';
+                        document.getElementById('total').textContent = invoiceData.Total?.toFixed(2) || '0.00';
+                        document.getElementById('payment-method').textContent = invoiceData.PaymentMethod || 'غير محدد';
+
+                        // Update modal fields
+                        document.getElementById('invoiceId').value = invoiceData.Id;
+                        document.getElementById('toPaid').value = invoiceData.Total?.toFixed(2) || '0.00';
+                        document.getElementById('paymentForm').setAttribute('data-total', invoiceData.Total || '0.00');
+
+                        // Populate services table
+                        const servicesTable = document.getElementById('services-table');
+                        const tbody = servicesTable.querySelector('tbody') || servicesTable.appendChild(document.createElement('tbody'));
+                        tbody.innerHTML = '';
+                        if (invoiceData.Items && invoiceData.Items.length > 0) {
+                            invoiceData.Items.forEach((item, index) => {
+                                const row = document.createElement('tr');
+                                row.innerHTML = `
+                                    <td>${index + 1}</td>
+                                    <td>${item.ServiceName || 'غير محدد'}</td>
+                                    <td>${new Date(invoiceData.ReservationDate).toLocaleTimeString('ar-EG')}</td>
+                                    <td>${new Date(invoiceData.DateAdded).toLocaleDateString('ar-EG')}</td>
+                                    <td>${item.Quantity || 1}</td>
+                                    <td>${(item.Total || 0).toFixed(2)}</td>
+                                    <td>${item.Description || '-'}</td>
+                                `;
+                                tbody.appendChild(row);
+                            });
+                        }
+
+                        // Update print and collect buttons
+                        const printButton = document.querySelector('a[onclick*="print"]');
+                        printButton.setAttribute('onclick', `print('${invoiceData.Id}')`);
+                        const collectButton = document.querySelector('a[onclick*="print"][onclick*="true"]');
+                        if (collectButton) {
+                            collectButton.setAttribute('onclick', `print('${invoiceData.Id}', true, ${invoiceData.Total || 0})`);
+                        }
+                        const editButton = document.querySelector('a[asp-action="EditOrder"]');
+                        if (editButton) {
+                            editButton.setAttribute('href', `/Home/EditOrder?id=${invoiceData.OrderListServiceId}`);
+                        }
+
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'وضع غير متصل',
+                            text: 'تم تحميل بيانات الفاتورة من التخزين المحلي',
+                            confirmButtonText: 'موافق'
+                        });
+                    } else {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'تحذير',
+                            text: 'الفاتورة غير موجودة في التخزين المحلي',
+                            confirmButtonText: 'موافق'
+                        });
+                        clearInvoiceDetails();
+                    }
+                } catch (error) {
+                    console.error('خطأ في تحميل بيانات الفاتورة:', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ',
+                        text: 'فشل في تحميل بيانات الفاتورة',
+                        confirmButtonText: 'موافق'
+                    });
+                    clearInvoiceDetails();
+                }
+            } else if (!id) {
+                clearInvoiceDetails();
+                Swal.fire({
+                    icon: 'info',
+                    title: 'وضع غير متصل',
+                    text: 'لا توجد بيانات فاتورة لعرضها، يرجى تحديد فاتورة',
+                    confirmButtonText: 'موافق'
+                });
+            }
+        });
+
+        function clearInvoiceDetails() {
+            document.getElementById('customer-name').textContent = 'غير محدد';
+            document.getElementById('customer-phone').textContent = 'غير محدد';
+            document.getElementById('customer-email').textContent = 'غير محدد';
+            document.getElementById('date-added').textContent = '-';
+            const descriptionEl = document.getElementById('description');
+            if (descriptionEl) {
+                descriptionEl.textContent = '-';
+            }
+            document.getElementById('discount').textContent = '0.0';
+            document.getElementById('subtotal').textContent = '0.0';
+            document.getElementById('tax-percentage').textContent = '0.15';
+            document.getElementById('total').textContent = '0.00';
+            document.getElementById('payment-method').textContent = 'غير محدد';
+            document.getElementById('qr-code').src = '';
+            document.getElementById('invoiceId').value = '';
+            document.getElementById('toPaid').value = '0.00';
+            document.getElementById('paymentForm').setAttribute('data-total', '0.00');
+            const servicesTable = document.getElementById('services-table');
+            const tbody = servicesTable.querySelector('tbody') || servicesTable.appendChild(document.createElement('tbody'));
+            tbody.innerHTML = '';
+            const printButton = document.querySelector('a[onclick*="print"]');
+            printButton.setAttribute('onclick', 'return false;');
+            const collectButton = document.querySelector('a[onclick*="print"][onclick*="true"]');
+            if (collectButton) {
+                collectButton.setAttribute('onclick', 'return false;');
+            }
+            const editButton = document.querySelector('a[asp-action="EditOrder"]');
+            if (editButton) {
+                editButton.setAttribute('href', '#');
+            }
+        }
+
+        function print(idd, receipt = false, total = 0) {
+            if (!navigator.onLine && receipt) {
+                document.getElementById('invoiceId').value = idd;
+                document.getElementById('toPaid').value = total.toFixed(2);
+                document.getElementById('paymentForm').setAttribute('data-total', total.toFixed(2));
+                document.getElementById('paymentModal').classList.add('is-active');
+            } else {
+                var newWin = window.open("/admin/invoices/print?id=" + idd + "&isreceipt=" + receipt);
+                setTimeout(() => {
+                    newWin.focus();
+                    newWin.print();
+                }, 500);
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('paymentModal').classList.remove('is-active');
+            document.getElementById('paymentForm').reset();
+        }
+
+        function submitPayment() {
+            const paymentData = {
+                invoiceId: document.getElementById('invoiceId').value,
+                amountPaid: parseFloat(document.getElementById('amountPaid').value),
+                paymentMethod: document.getElementById('paymentMethod').value,
+                paymentDate: document.getElementById('paymentDate').value,
+                notes: document.getElementById('notes').value
+            };
+
+            const total = parseFloat(document.getElementById('paymentForm').getAttribute('data-total'));
+
+            if (!paymentData.amountPaid || isNaN(paymentData.amountPaid)) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى إدخال مبلغ صالح',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (paymentData.amountPaid < total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى دفع المبلغ بالكامل - الرجاء عدم الاحراج',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (paymentData.amountPaid > total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'المبلغ المدفوع أكبر من المبلغ المطلوب',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (!paymentData.paymentMethod) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى اختيار طريقة دفع',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (!paymentData.paymentDate) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى إدخال تاريخ الدفع',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+
+            if (!navigator.onLine) {
+                // Store payment data in IndexedDB
+                async function storePayment() {
+                    try {
+                        if (!db) {
+                            await initDB();
+                        }
+                        const id = `payment_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                        const timestamp = Date.now();
+                        const data = JSON.stringify(paymentData);
+                        const encryptedData = encryptData(data);
+                        const signature = signData(data);
+                        const dataHash = createDataHash(encryptedData);
+
+                        db.run(
+                            'INSERT INTO OperationLogs (id, operation, timestamp, signature) VALUES (?, ?, ?, ?)',
+                            [id, 'PAYMENT', timestamp, signData(`PAYMENT:${id}:${timestamp}`)]
+                        );
+                        await saveToIndexedDB();
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'نجاح',
+                            text: 'تم تخزين الدفع محليًا، سيتم مزامنته عند عودة الاتصال',
+                            confirmButtonText: 'موافق'
+                        });
+                        closeModal();
+                    } catch (error) {
+                        console.error('خطأ في تخزين الدفع:', error);
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ',
+                            text: 'فشل في تخزين الدفع محليًا',
+                            confirmButtonText: 'موافق'
+                        });
+                    }
+                }
+                storePayment();
+            } else {
+                $.ajax({
+                    url: '/Home/Payment',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(paymentData),
+                    success: function(response) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'نجاح',
+                            text: 'تم تسجيل الدفع بنجاح!',
+                            confirmButtonText: 'موافق'
+                        }).then(() => {
+                            closeModal();
+                        });
+                    },
+                    error: function(xhr, status, error) {
+                        let errorMessage = 'حدث خطأ أثناء تسجيل الدفع';
+                        if (xhr.responseJSON && xhr.responseJSON.message) {
+                            errorMessage += ': ' + xhr.responseJSON.message;
+                        }
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ',
+                            text: errorMessage,
+                            confirmButtonText: 'موافق'
+                        });
+                    }
+                });
+            }
+        }
+    </script>
+}

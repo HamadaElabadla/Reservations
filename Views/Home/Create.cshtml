@@ -1,0 +1,348 @@
+﻿// ReservationAdd.cshtml
+@using Reservations.ViewModels
+@using System.Globalization
+@model OrderListServiceViewModel
+@{
+    ViewBag.Title = "إضافة حجز";
+    // Determine text direction based on culture
+    string dir = System.Threading.Thread.CurrentThread.CurrentCulture.TextInfo.IsRightToLeft ? "left" : "right";
+}
+
+@section css {
+    <link href="/assets/js/datepicker/datepicker.css" rel="stylesheet">
+    <style>
+        .services_type {
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
+        .services_list {
+            height: 350px;
+            overflow-y: auto;
+        }
+
+            .services_list::-webkit-scrollbar, .services_type::-webkit-scrollbar {
+                width: 5px;
+                border-radius: 20px !important;
+            }
+
+            .services_list::-webkit-scrollbar-track, .services_type::-webkit-scrollbar-track {
+                background: #f1f1f1;
+                border-radius: 20px !important;
+            }
+
+            .services_list::-webkit-scrollbar-thumb, .services_type::-webkit-scrollbar-thumb {
+                background: #888;
+                border-radius: 20px !important;
+            }
+    </style>
+    <link rel="stylesheet" type="text/css" href="~/assets/css/select2.css" />
+}
+
+<div class="column is-12">
+    <div class="flex-card light-bordered light-raised">
+        <div id="connection-status" class="status">
+            حالة الاتصال: <span id="status-text">متصل</span>
+        </div>
+
+        <card-header controller-name="ServiceReservations" title="@ViewBag.Title" view-all-text="ViewAll"></card-header>
+        <div class="card-body is-responsive">
+            <form id="serviceReservationObj" asp-controller="Home" asp-action="Create" asp-antiforgery="true" method="post">
+                <span class="has-text-danger"><b>@ViewBag.Error</b></span>
+                @if (Model.Id != null)
+                {
+                    <input asp-for="Id" id="Id" type="hidden" />
+                }
+                <div class="columns is-desktop services-form">
+                    <div class="column is-6">
+                        <div class="column">
+                            <div class="field">
+                                <label asp-for="CustomerId" class="required-label"></label>
+                                <select id="Invoice_CustomerId" class="input is-big mt-5 select2 form-control" asp-for="CustomerId" asp-items="@(ViewBag.Customers)">
+                                    <option value="">"Select"</option>
+                                </select>
+                                <span class="material-highlight has-text-danger" asp-validation-for="CustomerId"></span>
+                            </div>
+                        </div>
+                        <div class="column">
+                            <span class="material-highlight has-text-danger" asp-validation-for="ServiceId"></span>
+                            <a asp-action="Index" asp-controller="Services" asp-for="ServiceId">الخدمات</a>
+                            <br />
+                            <input type="hidden" id="ServiceId" asp-for="ServiceId">
+                            <button type="button" class="button is-info m-1 filter_type active" data-type="">جميع الخدمات</button>
+                        </div>
+                        <div class="column">
+                            <div class="grid-container services_list">
+                                @foreach (ItemService item in ViewBag.Services)
+                                {
+                                    <button type="button" data-id="@item.Id" data-price="@item.Price.ToString("F2", CultureInfo.InvariantCulture)"
+                                            class="button p-5 is-info is-outlined filter_item m-1 text-center">
+                                        <span>
+                                            <b>@item.ArabicName</b>
+                                            <br>
+                                            @item.Price.ToString("F2", CultureInfo.InvariantCulture)
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        <div class="column">
+                            <div class="columns is-desktop">
+                                <div class="column">
+                                    <label asp-for="ReservationDate">"Date"</label>
+                                    <input asp-for="ReservationDate" class="input is-medium mt-2" id="Date" value="@DateTime.Now" type="datetime-local" />
+                                    <span class="material-highlight has-text-danger" asp-validation-for="ReservationDate"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="column is-6">
+                        <div class="columns">
+                            <div class="column is-8">
+                                <a asp-action="Index" asp-for="InvoiceId" asp-controller="Invoices">حدد الفاتورة</a>
+
+                                <select class="input mt-5" asp-for="InvoiceId" id="InvoiceId" name="InvoiceId">
+                                    <option value="0">اختيار فاتورة جديدة</option>
+                                </select>
+                            </div>
+                            <div class="column is-4">
+                                <label class="required-label" asp-for="PaymentMethod">طريقة الدفع</label><br />
+                                <div class="control is-flex is-justify-content-space-around mt-5">
+                                    <div class="mt-2">
+                                        <label class="radio" asp-for="PaymentMethod">كاش</label>
+                                        <input asp-for="PaymentMethod" type="radio" checked value="Cash" />
+                                    </div>
+                                    <div class="mt-2">
+                                        <label class="radio" asp-for="PaymentMethod">بطاقة بنكية</label>
+                                        <input asp-for="PaymentMethod" type="radio" value="CreditCard" />
+                                    </div>
+                                </div>
+                                <span class="has-text-danger" asp-validation-for="PaymentMethod"></span>
+                            </div>
+                        </div>
+                        <div class="column">
+                            <div class="table-container">
+                                <table class="table is-bordered is-fullwidth">
+                                    <thead>
+                                        <tr>
+                                            <th>الخدمة</th>
+                                            <th>الكمية</th>
+                                            <th>المجموع</th>
+                                            <th>حذف</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody"></tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td colspan='2'>
+                                                <span class="pull-@dir">الاجمالي</span>
+                                            </td>
+                                            <td colspan='2'>
+                                                <span class="has-text-black-ter has-text-weight-bold" id="Price">0</span>
+                                            </td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="column">
+                            <div class="columns is-desktop">
+                                <div class="column">
+                                    <label asp-for="DiscountPercentage">
+                                        <span class="mt-2 is-inline-block">الخصم</span>
+                                        <a class="button is-warning has-text-weight-bold pull-@dir">%</a>
+                                    </label>
+                                    <input asp-for="DiscountPercentage" id="DiscountPercentage" class="input is-medium mt-2" type="number" onchange="updatePriceValue();" />
+                                    <span class="material-highlight has-text-danger" asp-validation-for="DiscountPercentage"></span>
+                                </div>
+                                <div class="column">
+                                    <label asp-for="Price" class="is-inline-block">السعر</label>
+                                    <label class="button is-warning pull-@dir currency" id="currency"></label>
+                                    <input type="number" asp-for="Price" id="PriceAfterDiscount" class="input is-medium mt-2" readonly="readonly" step="0.01" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="column">
+                            <label asp-for="Description">الوصف</label>
+                            <textarea asp-for="Description" id="Description" class="textarea is-grow is-medium mt-5" cols="30" rows="10"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <input type="submit" class="btn btn-success" value="Submit" />
+            </form>
+        </div>
+    </div>
+</div>
+
+<form asp-area="Admin" id="myForm" asp-controller="ServiceReservations" asp-action="CreateCustomerServiceReservations" method="post">
+    <div id="horizontal-form-modal" class="modal modal-lg">
+        <div class="modal-background"></div>
+        <div class="modal-content" style="overflow:hidden">
+            <div class="flex-card simple-shadow m-0">
+                <div class="card-body is-responsive">
+                    <div class="result"></div>
+                </div>
+            </div>
+        </div>
+        <a class="modal-close is-large is-hidden" aria-label="close"></a>
+    </div>
+</form>
+
+@section Scripts {
+@* @await Html.RenderPartialAsync("_ValidationScriptsPartial") *@
+    <script src="~/assets/js/select2.min.js"></script>
+    <script>
+        $(document).ready(function () {
+            $('.select2').select2();
+        });
+
+       
+
+        // تحديث حالة الاتصال
+        const statusText = document.getElementById('status-text');
+        window.addEventListener('online', () => {
+            statusText.textContent = 'متصل';
+        });
+        window.addEventListener('offline', () => statusText.textContent = 'غير متصل');
+
+        // التعامل مع إرسال النموذج
+        document.getElementById('serviceReservationObj').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!hasKeys()) {
+                document.getElementById('status-text').textContent = 'يرجى تسجيل الدخول لجلب المفاتيح';
+                document.getElementById('status-text').className = 'error';
+                return;
+            }
+
+            const bookingData = {
+                Id: document.getElementById('Id')?.value || null,
+                CustomerId: parseInt(document.getElementById('Invoice_CustomerId').value) || null,
+                ServiceId: parseInt(document.getElementById('ServiceId').value) || 0,
+                ReservationDate: document.getElementById('Date').value,
+                InvoiceId: parseInt(document.getElementById('InvoiceId').value) || 0,
+                PaymentMethod: document.querySelector('input[name=PaymentMethod]:checked')?.value || 'Cash',
+                DiscountPercentage: parseFloat(document.getElementById('DiscountPercentage').value) || 0,
+                Price: parseFloat(document.getElementById('PriceAfterDiscount').value) || 0,
+                Description: document.getElementById('Description').value || '',
+                ItemQuantity: Array.from(document.querySelectorAll("input[name=ItemQuantity]")).map(el => el.value),
+                IsReserve: true,
+                IsBookedOnline: false
+            };
+
+            try {
+                await submitBooking(bookingData);
+            } catch (error) {
+                console.error('خطأ في حفظ الحجز:', error);
+                document.getElementById('status-text').textContent = 'خطأ في حفظ الحجز';
+                document.getElementById('status-text').className = 'error';
+            }
+        });
+    </script>
+    <script>
+        // Normalize decimal inputs to use dot as separator
+        function normalizeDecimal(value) {
+            if (typeof value === 'string') {
+                return value.replace(',', '.').replace(/[^0-9.]/g, '');
+            }
+            return value;
+        }
+
+        // Handle CustomerId change to fetch invoices
+        $("select#Invoice_CustomerId").change(function () {
+            var cid = $(this).val();
+            var branchID = $('select#Invoice_BranchId').val() || $("#Invoice_BranchId").val();
+            if (cid != 0) {
+                $("select#InvoiceId").empty();
+                $("select#InvoiceId").append(`<option value="0">"OpenANewInvoice"</option>`);
+                $.getJSON(`/Admin/Invoices/GetInvoicesforCustomer?branchId=${branchID}&customerId=${cid}`, function (data) {
+                    $.each(data, function (i, item) {
+                        $("select#InvoiceId").append(`<option value="${item.id}">${item.description}</option>`);
+                    });
+                });
+            }
+            $.get(`/admin/ServiceReservations/GetLastOpenInvoice?userid=${cid}&branchid=${branchID}`, function (data) {
+                if (data) {
+                    $("select#InvoiceId").val(data);
+                } else {
+                    $("select#InvoiceId").val(0);
+                }
+            });
+        });
+
+        // Display toast notification if needed
+        $(function () {
+            if ($("#valueTosta").val() === "true") {
+                bulmaToast.toast({
+                    message: 'Added Successfully!',
+                    type: 'is-success',
+                    dismissible: true,
+                    animate: { in: 'fadeIn', out: 'fadeOut' }
+                });
+            }
+        });
+
+        // Handle service item selection
+        $('.filter_item').on('click', function () {
+            var idd = $(this).attr('data-id');
+            var price = normalizeDecimal($(this).attr('data-price')); // Normalize price
+            var item = $(this).html();
+            var exist = $(`#item_quantity_${idd}`);
+
+            if (exist.length > 0) {
+                exist.val(parseInt(exist.val()) + 1);
+                updateItemTotal(idd);
+            } else {
+                var pricee = parseFloat(price).toFixed(2); // Ensure 2 decimal places
+                $('#tbody').append(
+                    `<tr id="tr_item_${idd}" data-item-id="${idd}">` +
+                    `<td><a class="has-text-black-ter">${item}</a></td>` +
+                    `<td><input class="input is-small mt-1 valid" value="1" type="number" min="1" step="1" onchange="updateItemTotal(${idd})" name="productQuantity" price="${pricee}" id="item_quantity_${idd}"/></td>` +
+                    `<td><input type="number" name="item_total" id="item_total_${idd}" min="0" step="0.01" value="${pricee}" class="input is-medium" onchange="updateItemTotalforPrice(${idd})" /></td>` +
+                    `<td><button type="button" onclick="deleteRow(${idd});" class="button is-small btn-align raised rounded is-danger">"Delete"</button></td>` +
+                    `<input name="ItemQuantity" id="ItemQuantity_${idd}" type="hidden" value="${idd},1,${pricee}"/>` +
+                    `</tr>`
+                );
+            }
+            updatePriceValue();
+        });
+
+        // Delete table row
+        function deleteRow(idd) {
+            $(`#tr_item_${idd}`).remove();
+            updatePriceValue();
+        }
+
+        // Update total for an item
+        function updateItemTotal(idd) {
+            var price = parseFloat($(`#item_quantity_${idd}`).attr("price"));
+            var quantity = parseInt($(`#item_quantity_${idd}`).val());
+            var total = (price * quantity).toFixed(2); // Ensure 2 decimal places
+            $(`#item_total_${idd}`).val(total);
+            $(`#ItemQuantity_${idd}`).val(`${idd},${quantity},${total}`);
+            updatePriceValue();
+        }
+
+        // Update total based on item total input
+        function updateItemTotalforPrice(idd) {
+            var total = parseFloat($(`#item_total_${idd}`).val()).toFixed(2);
+            var quantity = parseInt($(`#item_quantity_${idd}`).val());
+            var price = (total / quantity).toFixed(2);
+            $(`#ItemQuantity_${idd}`).val(`${idd},${quantity},${price}`);
+            updatePriceValue();
+        }
+
+        // Update total price and apply discount
+        function updatePriceValue() {
+            var total = 0;
+            $("input[name=item_total]").each(function () {
+                var value = parseFloat($(this).val());
+                if (!isNaN(value)) {
+                    total += value;
+                }
+            });
+            $("#Price").text(total.toFixed(2)); // Ensure 2 decimal places
+            var discount = total * parseFloat($("#DiscountPercentage").val() || 0) / 100;
+            $("#PriceAfterDiscount").val((total - discount).toFixed(2)); // Ensure 2 decimal places
+        }
+    </script>
+}

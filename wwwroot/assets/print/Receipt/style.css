@@ -1,0 +1,78 @@
+* {
+    font-size: 12px;
+    font-family: 'Times New Roman';
+    font-weight: bold !important;
+    color: black !important;
+}
+
+td,
+th,
+tr,
+table {
+    border-top: 1px solid black;
+    border-collapse: collapse;
+}
+
+table {
+    border-top: 1px solid black;
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 100%;
+}
+
+td,
+th,
+tr{
+   padding:1px 2px;
+}
+
+td.description,
+th.description {
+    width: 75px;
+    max-width: 75px;
+}
+
+td.quantity,
+th.quantity {
+    width: 40px;
+    max-width: 40px;
+    word-break: break-all;
+}
+
+td.price,
+th.price {
+    width: 40px;
+    max-width: 40px;
+    word-break: break-all;
+}
+
+.centered {
+    text-align: center;
+    align-content: center;
+}
+
+.ticket {
+    width: 290px;
+    max-width: 290px;
+    margin: 5px;
+    padding: 5px;
+}
+
+img {
+    max-width: inherit;
+    width: inherit;
+}
+
+.logo{
+    max-width:70px;
+}
+.dv-logo {
+    justify-content: center;
+    display: flex;
+}
+
+@media print {
+    .hidden-print, .hidden-print * {
+        display: none !important;
+    }
+}

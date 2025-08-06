@@ -1,0 +1,985 @@
+﻿@using System.Collections.Generic
+@using Microsoft.AspNetCore.Mvc.Localization
+
+@model List<OrderListService>
+@{
+    ViewBag.Title = "ReservationSection";
+    string x = System.Globalization.CultureInfo.CurrentCulture.Name;
+}
+
+@section css {
+    <link href="~/animate.css/animate.min.css" rel="stylesheet" />
+    <style>
+        .animate__animated.animate__bounceInLeft {
+            --animate-duration: 2s;
+        }
+    </style>
+}
+
+<div class="column is-12">
+    <div class="flex-card light-bordered light-raised">
+        <div class="card-heading">
+            <div class="columns is-desktop">
+                <div class="column is-3">
+                    <h3>
+                        @ViewBag.Title
+                    </h3>
+                </div>
+                <div class="column is-9">
+                    <div class="is-inline-block">
+                        <form asp-area="Admin" asp-controller="ServiceReservations" asp-action="Index" method="get">
+                            <input type="text" value="@ViewBag.invId" class="input is-medium" name="invId" id="invsId" onblur="if (this.value!='') form.submit();" placeholder="" SearchInvoiceByID"" />
+                        </form>
+                    </div>
+                    <div class="form-inline is-pulled-@(x == "ar" ? "left" : "right") is-clearfix">
+                        <a class="button secondary-btn" asp-controller="Home" asp-action="Create">
+                            إضافة حجز جديد
+                        </a>
+                    </div>
+                    <div class="form-inline is-pulled-left is-clearfix mr-5">
+                        <a class="button primary-btn" id="btnpdf">
+                            تصدير
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+
+        <div class="card-body">
+            <div id="js-msg" class="notification  is-hidden is-light">
+                <button class="delete"></button>
+            </div>
+
+
+            <div class="table-container">
+                <table class="table is-striped" id="sample_3">
+                    <thead>
+                        <tr style="background-color: azure;">
+                            <th>رقم الفاتورة</th>
+                            <th style="width:10%">الزبون</th>
+                            @* <th>"Employee"</th> *@
+                            <th>الوقت</th>
+                            <th>التاريخ</th>
+                            <th>المجموع</th>
+                            @*<th>"ReservationsConfirm"</th>*@
+                            <th>ملاحظات</th>
+                            <th>طريقة الحجز</th>
+                            <th>حالة الحجز</th>
+                            <th class="text-center">خيارات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reservations-tbody">
+                        @if (Model.Any())
+                        {
+                            @foreach (var item in Model)
+                            {
+                                <tr id="js-res-row-@item.Id">
+                                    @if (item.Invoice is not null)
+                                    {
+
+                                        <td>
+                                            <form asp-controller="invoices" asp-action="Details" method="post" style="display: inline;">
+                                                <input value="@item.Invoice.Id" hidden name="id" />
+                                                <button type="submit" class="button is-link is-light">
+                                                    @item.Invoice.SalonInvoiceSequence
+                                                </button>
+                                            </form>
+                                        </td>
+                                    }
+                                    else
+                                    {
+                                        <td>
+                                            <form asp-controller="invoices" asp-action="Details" method="post" style="display: inline;">
+                                                <input value="****" hidden name="id" />
+                                                <button type="submit" class="button is-link is-light">
+                                                    ****
+                                                </button>
+                                            </form>
+                                        </td>
+                                    }
+                                    <td style="width:10%">@item.Customer.Name</td>
+
+                                    @{
+                                        decimal totalPriceForServices = 0.0M;
+                                        totalPriceForServices += item.Items.Sum(x => x.DiscountAmount);
+                                    }
+                                    @* <text>@item.Service.Name - @Math.Round(item.Price, 1)</text> *@
+                                    <td>@item.ReservationDate.ToShortTimeString()</td>
+                                    <td title="@item.ReservationDate.ToShortDateString()">@item.ReservationDate.ToString("M")</td>
+                                    <td>@Math.Round(item.Items.Sum(x => x.Total), 2)</td>
+                                    <td>@(item.Items.First().Description ?? "-")</td>
+                                    <td>
+                                        @if (item.Items.First().IsBookedOnline == null || !item.Items.First().IsBookedOnline!.Value)
+                                        {
+                                            <span class="tag is-link is-info mt-1">بواسطة النظام</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="tag is-link is-success mt-1">اونلاين</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (item.Items.First().Status == ReservationStatus.Pending)
+                                        {
+                                            <span class="tag is-link is-warning mt-1">بانتظار التأكيد</span>
+                                        }
+                                        else if (item.Items.First().Status == ReservationStatus.Canceled)
+                                        {
+                                            <span class="tag is-link is-danger">حجز ملغي</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="tag is-link is-success mt-1">حجز مؤكد</span>
+                                        }
+                                    </td>
+                                    <td class="text-center" style="display:flex; gap:2px;">
+                                        <a class="button  primary-btn raised  mt-1" asp-controller="ServiceReservations" asp-action="Edit" asp-route-id="@item.Id">
+                                            <i class="fa fa-edit"></i>
+                                            تعديل
+                                        </a>
+
+                                        @if (item.Items.First().CanceledDate is null && item.Items.First().ConfirmedDate is null && item.Invoice is null)
+                                        {
+                                            <a class="button accent-btn raised mt-1" onclick="createInvoice('@item.Id');">
+                                                <i class="fa fa-newspaper-o"></i>
+                                                إصدار الفاتورة
+                                            </a>
+                                        }
+                                        else if (item.Invoice is not null && item.Invoice.IsOpen)
+                                        {
+                                            <a asp-controller="Home" asp-action="Edit" asp-route-id="@item.Invoice.Id" class="button accent-btn raised  mt-1">
+                                                <i class="fa fa-newspaper-o"></i>
+                                                تعديل الفاتورة
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a href="#" class="button accent-btn raised  mt-1" onclick="print(@item.Invoice.Id);">
+                                                <i class="fa fa-print"></i>
+                                                طباعة الفاتورة
+                                            </a>
+                                        }
+                                        @if (item.Items.First().Status == ReservationStatus.Pending)
+                                        {
+                                            <a class="button  btn-align success-btn raised rounded
+                                                    btn-outlined mx-1 mt-1 js-confirm-btn" data-id="@item.Id">تأكيد الحجز</a>
+
+                                            <a class="button  btn-align danger-btn raised rounded
+                                                    btn-outlined  mt-1 js-confirm-cancel-btn" data-id="@item.Id">إالغاء الحجز</a>
+                                        }
+
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td>
+                                    <partial name="~/Views/Shared/_noItems.cshtml"></partial>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+
+
+
+        </div>
+    </div>
+</div>
+<form asp-area="Admin" hidden asp-action="GenerateReportForServiceReservations" asp-controller="ServiceReservations">
+    <input name="invId" id="invId" value="@ViewBag.invId" class="input is-medium d-inline-block ml-3" />
+    <input name="branchId" id="BranchId" />
+    <input name="name" value="" Employees"" />
+
+    <button type="submit" id="pdfBtn">
+        Generate PDF
+    </button>
+</form>
+
+@section scripts {
+    <script>
+
+        async function renderIndexedDBBookings() {
+            try {
+                if (!db) {
+                    await loadFromIndexedDB();
+                    if (!db) {
+                        await initDB();
+                    }
+                }
+
+                const bookings = getLocalBookings();
+                const invoices = getLocalInvoices();
+                const tbody = document.querySelector('#reservations-tbody');
+                if (!tbody) {
+                    console.error('جدول الحجوزات غير موجود في DOM');
+                    return;
+                }
+                if (bookings.length === 0 && invoices.length === 0) {
+                    showToast('لا توجد حجوزات أو فواتير مخزنة محليًا', 'is-info');
+                    return;
+                }
+
+                bookings.forEach(booking => {
+                    try {
+                        const item = decryptData(booking.encryptedData);
+                        if (!verifySignature(item, booking.signature)) {
+                            console.warn(`توقيع غير صالح للحجز: ${booking.id}`);
+                            return;
+                        }
+
+                        const expectedHash = createDataHash(booking.encryptedData);
+                        if (expectedHash !== booking.hash) {
+                            console.warn(`تلاعب محتمل في بيانات الحجز: ${booking.id}`);
+                            return;
+                        }
+
+                        const jsonItem = JSON.parse(item);
+                        const totalPrice = jsonItem.Price || jsonItem.Items?.reduce((sum, i) => sum + (i.Price * i.Quantity), 0) || 0;
+                        const reservationDate = new Date(jsonItem.ReservationDate || booking.timestamp);
+                        const isOnline = jsonItem.IsBookedOnline ?? false;
+                        const status = jsonItem.ConfirmedDate ? 'حجز مؤكد' : 'بانتظار التأكيد';
+                        const statusClass = jsonItem.ConfirmedDate ? 'is-success' : 'is-warning';
+                        const invoice = invoices.find(inv => {
+                            const invData = decryptData(inv.encryptedData);
+                            return JSON.parse(invData).OrderListServiceId === jsonItem.Id;
+                        });
+
+                        const row = document.createElement('tr');
+                        row.id = `js-res-row-${booking.id}`;
+                        row.innerHTML = `
+                            <td>
+                                <form asp-controller="invoices" asp-action="Details" method="post" style="display: inline;">
+                                    <input value="${invoice ? invoice.id : '****'}" hidden name="id" />
+                                    <button type="submit" class="button is-link is-light">
+                                        ${invoice ? invoice.id.split('_')[1] : '****'}
+                                    </button>
+                                </form>
+                                <span class="local-tag">محلي</span>
+                            </td>
+                            <td style="width:10%">${jsonItem.CustomerId || 'غير محدد'}</td>
+                            <td>${reservationDate.toLocaleTimeString('ar-EG')}</td>
+                            <td title="${reservationDate.toLocaleDateString('ar-EG')}">${reservationDate.toLocaleString('ar-EG', { month: 'long' })}</td>
+                            <td>${totalPrice.toFixed(2)}</td>
+                            <td>${jsonItem.Description || '-'}</td>
+                            <td>
+                                <span class="tag is-link ${isOnline ? 'is-success' : 'is-info'} mt-1">
+                                    ${isOnline ? 'اونلاين' : 'بواسطة النظام'}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="tag is-link ${statusClass} mt-1">${status}</span>
+                            </td>
+                            <td class="text-center" style="display:flex; gap:2px;">
+                                <a class="button primary-btn raised mt-1" onclick="editBooking('${booking.id}');">
+                                    <i class="fa fa-edit"></i> تعديل
+                                </a>
+                                ${invoice ? `
+                                    <a class="button accent-btn raised mt-1" onclick="editInvoice('${invoice.id}');">
+                                        <i class="fa fa-newspaper-o"></i> تعديل الفاتورة
+                                    </a>
+                                ` : `
+                                    <a class="button accent-btn raised mt-1" onclick="createInvoice('${booking.id}');">
+                                        <i class="fa fa-newspaper-o"></i> إصدار الفاتورة
+                                    </a>
+                                `}
+                            </td>
+                        `;
+                        tbody.appendChild(row);
+                    } catch (error) {
+                        console.error(`خطأ في عرض الحجز ${booking.id}:`, error);
+                    }
+                });
+
+                showToast(`تم إضافة ${bookings.length} حجز/ات و ${invoices.length} فاتورة/ات مخزنة محليًا`, 'is-info');
+            } catch (error) {
+                console.error('خطأ في عرض الحجوزات المحلية:', error);
+                showToast('فشل في عرض الحجوزات المحلية', 'is-danger');
+            }
+        }
+        async function editBooking(id) {
+            try {
+                if (!db) {
+                    await loadFromIndexedDB();
+                    if (!db) {
+                        await initDB();
+                    }
+                }
+
+                const result = db.exec('SELECT data, signature, hash FROM Bookings WHERE id = ?', [id]);
+                if (!result || !result[0] || !result[0].values.length) {
+                    showToast('الحجز غير موجود', 'is-warning');
+                    return;
+                }
+
+                const [encryptedData, signature, hash] = result[0].values[0];
+                const expectedHash = createDataHash(encryptedData);
+                if (expectedHash !== hash) {
+                    showToast('تلاعب محتمل في بيانات الحجز', 'is-danger');
+                    return;
+                }
+
+                const bookingData = decryptData(encryptedData);
+                if (!verifySignature(bookingData, signature)) {
+                    showToast('توقيع غير صالح للحجز', 'is-danger');
+                    return;
+                }
+
+                // ملء نموذج الحجز بالبيانات
+                const form = document.getElementById('serviceReservationObj');
+                if (!form) {
+                    showToast('نموذج التحرير غير موجود', 'is-danger');
+                    return;
+                }
+
+                document.getElementById('Id').value = id;
+                document.getElementById('Invoice_CustomerId').value = bookingData.CustomerId || '';
+                document.getElementById('ServiceId').value = bookingData.ServiceId || '';
+                document.getElementById('Date').value = bookingData.ReservationDate || '';
+                document.getElementById('InvoiceId').value = bookingData.InvoiceId || '0';
+                document.querySelector(`input[name=PaymentMethod][value="${bookingData.PaymentMethod || 'Cash'}"]`).checked = true;
+                document.getElementById('DiscountPercentage').value = bookingData.DiscountPercentage || '0';
+                document.getElementById('PriceAfterDiscount').value = bookingData.Price || '0';
+                document.getElementById('Description').value = bookingData.Description || '';
+
+                // ملء جدول العناصر
+                const tbody = document.getElementById('tbody');
+                tbody.innerHTML = '';
+                if (bookingData.ItemQuantity && Array.isArray(bookingData.ItemQuantity)) {
+                    bookingData.ItemQuantity.forEach(item => {
+                        const [itemId, quantity, price] = item.split(',');
+                        const serviceButton = document.querySelector(`.filter_item[data-id="${itemId}"]`);
+                        const itemName = serviceButton ? serviceButton.querySelector('b').textContent : 'خدمة غير معروفة';
+                        tbody.innerHTML += `
+                            <tr id="tr_item_${itemId}" data-item-id="${itemId}">
+                                <td><a class="has-text-black-ter">${itemName}</a></td>
+                                <td><input class="input is-small mt-1 valid" value="${quantity}" type="number" min="1" step="1" onchange="updateItemTotal(${itemId})" name="productQuantity" price="${price}" id="item_quantity_${itemId}"/></td>
+                                <td><input type="number" name="item_total" id="item_total_${itemId}" min="0" step="0.01" value="${(parseFloat(price) * parseInt(quantity)).toFixed(2)}" class="input is-medium" onchange="updateItemTotalforPrice(${itemId})" /></td>
+                                <td><button type="button" onclick="deleteRow(${itemId});" class="button is-small btn-align raised rounded is-danger">حذف</button></td>
+                                <input name="ItemQuantity" id="ItemQuantity_${itemId}" type="hidden" value="${itemId},${quantity},${price}"/>
+                            </tr>
+                        `;
+                    });
+                }
+
+                updatePriceValue();
+                showToast('تم تحميل بيانات الحجز للتعديل', 'is-success');
+
+            } catch (error) {
+                console.error('خطأ في تحرير الحجز:', error);
+                showToast('فشل في تحرير الحجز', 'is-danger');
+            }
+        }
+
+        async function createInvoice(id) {
+            try {
+                const isOnline = await checkOnline();
+                if (isOnline) {
+                           const response = await fetch(`/Home/InvoiceCreate?id=${id}`, {
+                                method: 'GET',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Cache-Control': 'no-cache'
+                                }
+                            });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        await deleteLocalBooking(id);
+                        showToast(`تم إصدار الفاتورة بنجاح: ${result.invoiceId}`, 'is-success');
+                        window.location.href = `/Home/Edit?id=${result.invoiceId}`;
+                        return;
+                    } else {
+                        const errorText = await response.text();
+                        showToast(`فشل إصدار الفاتورة: ${errorText}`, 'is-danger');
+                        return;
+                    }
+                }
+                        if (!db) {
+            await loadFromIndexedDB();
+            if (!db) {
+                await initDB();
+            }
+        }
+
+        const result = db.exec('SELECT data, signature, hash FROM Bookings WHERE id = ?', [id]);
+        if (!result || !result[0] || !result[0].values.length) {
+            showToast('الحجز غير موجود', 'is-warning');
+            return;
+        }
+
+        const [encryptedData, signature, hash] = result[0].values[0];
+        const expectedHash = createDataHash(encryptedData);
+        if (expectedHash !== hash) {
+            showToast('تلاعب محتمل في بيانات الحجز', 'is-danger');
+            return;
+        }
+
+        const bookingData = JSON.parse(decryptData(encryptedData));
+        if (!verifySignature(JSON.stringify(bookingData), signature)) {
+            showToast('توقيع غير صالح للحجز', 'is-danger');
+            return;
+        }
+
+
+                        // Offline: Replicate InvoiceCreate action logic
+                const invoice = {
+                    Id: `invoice_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                    DateAdded: new Date().toISOString(),
+                    OrderListServiceId: id,
+                    Description: "create invoice for order",
+                    Discount: bookingData.Items?.[0]?.DiscountPercentage || 0,
+                    IsOpen: true,
+                    PaymentMethod: "Cash",
+                    SalonInvoiceSequence: 1, // Note: This will be updated server-side during sync
+                    SubTotal: bookingData.Items?.reduce((sum, item) => sum + (item.Price * item.Quantity), 0) || 0,
+                    TaxPercentage: 0.15,
+                    Total: 0, // Calculated below
+                    Remain: 0 // Calculated below
+                };
+                invoice.Total = invoice.SubTotal * (1 + invoice.TaxPercentage) - invoice.Discount;
+                invoice.Remain = invoice.Total;
+
+                const invoiceId = await submitInvoice(invoice);
+                localStorage.setItem('offlineEditInvoiceId', invoiceId);
+                showToast(`تم إنشاء الفاتورة محليًا: ${invoiceId}`, 'is-info');
+                document.getElementById('offlineInvoiceModal').classList.add('is-active');
+                displayOfflineInvoice(invoice);
+            } catch (error) {
+                console.error('خطأ في إصدار الفاتورة:', error);
+                showToast('فشل في إصدار الفاتورة', 'is-danger');
+            }
+        }
+
+        function displayOfflineInvoice(invoice) {
+            const modal = document.getElementById('offlineInvoiceModal');
+            modal.classList.add('is-active');
+
+            document.getElementById('modal-title').textContent = `تفاصيل الفاتورة # ${invoice.SalonInvoiceSequence}`;
+            document.getElementById('modal-customer-name').textContent = invoice.CustomerName || 'غير محدد';
+            document.getElementById('modal-customer-phone').textContent = invoice.CustomerPhone || 'غير محدد';
+            document.getElementById('modal-customer-email').textContent = invoice.CustomerEmail || 'غير محدد';
+            document.getElementById('modal-date-added').textContent = new Date(invoice.DateAdded).toLocaleString('ar-EG');
+            const descriptionEl = document.getElementById('modal-description');
+            if (descriptionEl) {
+                descriptionEl.textContent = invoice.Description || '-';
+            }
+            document.getElementById('modal-discount').textContent = invoice.Discount.toFixed(1);
+            document.getElementById('modal-subtotal').textContent = invoice.SubTotal.toFixed(1);
+            document.getElementById('modal-tax-percentage').textContent = invoice.TaxPercentage;
+            document.getElementById('modal-total').textContent = invoice.Total.toFixed(2);
+            document.getElementById('modal-payment-method').textContent = invoice.PaymentMethod || 'غير محدد';
+            document.getElementById('modal-invoice-id').value = invoice.Id;
+            document.getElementById('modal-to-paid').value = invoice.Total.toFixed(2);
+            document.getElementById('modal-payment-form').setAttribute('data-total', invoice.Total.toFixed(2));
+
+            const tbody = document.getElementById('modal-services-table').querySelector('tbody');
+            tbody.innerHTML = '';
+            if (invoice.Items && invoice.Items.length > 0) {
+                invoice.Items.forEach((item, index) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${index + 1}</td>
+                        <td>${item.ServiceName || 'غير محدد'}</td>
+                        <td>${new Date(invoice.ReservationDate).toLocaleTimeString('ar-EG')}</td>
+                        <td>${new Date(invoice.DateAdded).toLocaleDateString('ar-EG')}</td>
+                        <td>${item.Quantity || 1}</td>
+                        <td>${(item.Total || 0).toFixed(2)}</td>
+                        <td>${item.Description || '-'}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+
+            // Disable edit button and update print/collect buttons for offline
+            const printButton = document.getElementById('modal-print-button');
+            printButton.setAttribute('onclick', `offlinePrint('${invoice.Id}')`);
+            const collectButton = document.getElementById('modal-collect-button');
+            if (collectButton && invoice.IsOpen) {
+                collectButton.setAttribute('onclick', `offlinePrint('${invoice.Id}', true, ${invoice.Total || 0})`);
+            }
+            const editButton = document.getElementById('modal-edit-button');
+            if (editButton) {
+                editButton.setAttribute('href', '#');
+                editButton.classList.add('is-disabled');
+            }
+        }
+
+        function offlinePrint(idd, receipt = false, total = 0) {
+            if (receipt) {
+                document.getElementById('modal-invoice-id').value = idd;
+                document.getElementById('modal-to-paid').value = total.toFixed(2);
+                document.getElementById('modal-payment-form').setAttribute('data-total', total.toFixed(2));
+                document.getElementById('modal-payment-modal').classList.add('is-active');
+            } else {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'غير متصل',
+                    text: 'الطباعة غير متاحة في وضع عدم الاتصال',
+                    confirmButtonText: 'موافق'
+                });
+            }
+        }
+
+        function closeOfflineModal() {
+            document.getElementById('offlineInvoiceModal').classList.remove('is-active');
+            localStorage.removeItem('offlineInvoiceId');
+        }
+
+        function closeOfflinePaymentModal() {
+            document.getElementById('modal-payment-modal').classList.remove('is-active');
+            document.getElementById('modal-payment-form').reset();
+        }
+
+        function submitOfflinePayment() {
+            const paymentData = {
+                invoiceId: document.getElementById('modal-invoice-id').value,
+                amountPaid: parseFloat(document.getElementById('modal-amount-paid').value),
+                paymentMethod: document.getElementById('modal-payment-method').value,
+                paymentDate: document.getElementById('modal-payment-date').value,
+                notes: document.getElementById('modal-notes').value
+            };
+
+            const total = parseFloat(document.getElementById('modal-payment-form').getAttribute('data-total'));
+
+            if (!paymentData.amountPaid || isNaN(paymentData.amountPaid)) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى إدخال مبلغ صالح',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (paymentData.amountPaid < total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى دفع المبلغ بالكامل - الرجاء عدم الاحراج',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (paymentData.amountPaid > total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'المبلغ المدفوع أكبر من المبلغ المطلوب',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (!paymentData.paymentMethod) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى اختيار طريقة دفع',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+            if (!paymentData.paymentDate) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'يرجى إدخال تاريخ الدفع',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+
+            async function storePayment() {
+                try {
+                    if (!db) {
+                        await initDB();
+                    }
+                    const id = `payment_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const timestamp = Date.now();
+                    const data = JSON.stringify(paymentData);
+                    const encryptedData = encryptData(data);
+                    const signature = signData(data);
+                    const dataHash = createDataHash(encryptedData);
+
+                    db.run(
+                        'INSERT INTO OperationLogs (id, operation, timestamp, signature) VALUES (?, ?, ?, ?)',
+                        [id, 'PAYMENT', timestamp, signData(`PAYMENT:${id}:${timestamp}`)]
+                    );
+                    await saveToIndexedDB();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'نجاح',
+                        text: 'تم تخزين الدفع محليًا، سيتم مزامنته عند عودة الاتصال',
+                        confirmButtonText: 'موافق'
+                    });
+                    closeOfflinePaymentModal();
+                } catch (error) {
+                    console.error('خطأ في تخزين الدفع:', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ',
+                        text: 'فشل في تخزين الدفع محليًا',
+                        confirmButtonText: 'موافق'
+                    });
+                }
+            }
+            storePayment();
+        }
+
+        window.addEventListener('offline', () => {
+          renderIndexedDBBookings();
+        });
+
+    </script>
+    <script>
+        $(document).on("click",
+            "#success-toast",
+            function (e) {
+                e.preventDefault();
+                if (confirm(""Sure"")) {
+                    $(e.target.closest(".team-hover")).find("#delete-work").submit();
+                }
+            });
+
+        function CreateInvoice(idd) {
+            var newWin = window.open("/Home/CreateInvoice?id=" + idd);
+            setTimeout(() => {
+                newWin.focus();
+                newWin.print();
+                // newWin.close();
+            }, 500);
+        }
+
+        $(function () {
+            $(document).on("click", "#remove-reservation", function (e) {
+                var button = $(e.target);
+                if (confirm("Are you sure you want to remove this reservation? ")) {
+                    console.log(button.closest("td").find("form"));
+                    button.closest("td").find("form").submit();
+                }
+            });
+        });
+
+        $(document).ready(function () {
+
+            //Start of direct pay salary
+            document.querySelector('body').addEventListener('click', function (event) {
+                if (event.target.classList.contains('js-confirm-btn')) {
+                    event.preventDefault();
+
+                    const { id } = event.target.dataset;
+                    Bulma().alert({
+                        type: 'success',
+                        title: '"ConfirmReservation"',
+                        body: '"AreyouSure"',
+                        confirm: {
+                            label: '"ConfirmReservation"',
+                            onClick: function () {
+                                ConfirmReservation(id);
+                            },
+                        },
+                        cancel: {
+                            label: '"Cancel"'
+                        }
+                    });
+                }
+                if (event.target.classList.contains('js-confirm-cancel-btn')) {
+                    event.preventDefault();
+                    const { id } = event.target.dataset;
+                    Bulma().alert({
+                        type: 'danger',
+                        title: '"ReservationCancel"',
+                        body: '"AreyouSure"',
+                        confirm: {
+                            label: '"ReservationCancel"',
+                            onClick: function () {
+                                CancelReservation(id);
+
+                            },
+                        },
+                        cancel: {
+                            label: '"Cancel"'
+                        }
+                    });
+                }
+            })
+            //End of direct pay salary
+        });
+
+        function ConfirmReservation(id) {
+            fetch(`/Admin/ServiceReservation/ConfirmReservation/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+
+                },
+                // body: JSON.stringify({ id: categoryId })
+
+            }).then(res => res.json()).then(data => {
+                console.log(data);
+                //show alert message
+                const messageDiv = document.querySelector('#js-msg');
+                console.log(data);
+                messageDiv.textContent = data.message;
+                messageDiv.classList.remove('is-hidden');
+                messageDiv.classList.add('is-success');
+
+                //end alert message
+
+                //updating row
+                let row = document.querySelector(`#js-res-row-${data.reservation.id}`);
+                let tagSpan = row.querySelectorAll('.tag')[1;
+                console.log(tagSpan);
+                tagSpan.classList.remove('is-warning');
+                tagSpan.classList.add('is-success');
+                tagSpan.textContent = data.message;
+                //hide pay button
+                row.querySelectorAll('.js-confirm-btn').forEach(btn => {
+                    btn.classList.add('is-hidden');
+                });
+
+                row.querySelectorAll('.js-confirm-cancel-btn').forEach(btn => {
+                    btn.classList.add('is-hidden');
+                });
+                console.log(row);
+                ApplyRowAnimation(row);
+                window.location.reload();
+
+                //end updating row
+
+
+
+            })
+                .catch(err => {
+                    console.log(err);
+                });
+        }
+
+
+
+        function CancelReservation(id) {
+            fetch(`/Admin/ServiceReservation/CancelReservation/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+
+                },
+                // body: JSON.stringify({ id: categoryId })
+
+            }).then(res => res.json()).then(data => {
+                console.log(data);
+                //show alert message
+                const messageDiv = document.querySelector('#js-msg');
+                console.log(data);
+                messageDiv.textContent = data.message;
+                messageDiv.classList.remove('is-hidden');
+                messageDiv.classList.add('is-success');
+
+                //end alert message
+
+                //updating row
+                let row = document.querySelector(`#js-res-row-${data.reservation.id}`);
+                let tagSpan = row.querySelectorAll('.tag')[1;
+                console.log(tagSpan);
+                tagSpan.classList.remove('is-warning');
+                tagSpan.classList.add('is-danger');
+                tagSpan.textContent = data.message;
+                //hide pay button
+                row.querySelectorAll('.js-confirm-btn').forEach(btn => {
+                    btn.classList.add('is-hidden');
+                });
+
+                row.querySelectorAll('.js-confirm-cancel-btn').forEach(btn => {
+                    btn.classList.add('is-hidden');
+                });
+
+
+                console.log(row);
+                ApplyRowAnimation(row);
+
+
+                //end updating row
+
+
+
+            })
+                .catch(err => {
+                    console.log(err);
+                });
+        }
+
+
+        //start of animation functions
+        function ApplyRowAnimation(row) {
+            row.classList.add('animate__animated', 'animate__bounceInLeft');
+            row.addEventListener('animationend', () => {
+                row.classList.remove('animate__animated', 'animate__bounceInLeft');
+            });
+        }
+
+        //end of animation functions
+
+        $("#btnpdf").click(function () {
+            $("#BranchId").val($("#BranchesId").val());
+            $("#pdfBtn").click();
+        });
+    </script>
+}
+
+
+<!-- Modal for offline invoice display -->
+<section class="hero is-light">
+    <div class="heading">
+        <h1 class="title" id="modal-title">تفاصيل الفاتورة</h1>
+    </div>
+</section>
+
+<div class="modal" id="offlineInvoiceModal">
+    <div class="modal-background"></div>
+    <div class="modal-card">
+        <header class="modal-card-head">
+            <p class="modal-card-title">تفاصيل الفاتورة (غير متصل)</p>
+            <button class="delete" aria-label="close" onclick="closeOfflineModal()"></button>
+        </header>
+        <section class="modal-card-body">
+            <div class="box box-good">
+                <div class="box-content">
+                    <div class="columns is-desktop is-mobile">
+                        <div class="column is-4">
+                            <div class="content">
+                                <ul class="list-group invoice-list" id="modal-invoice-details">
+                                    <li class="list-group-item">اسم الزبون: <b id="modal-customer-name"></b></li>
+                                    <li class="list-group-item">رقم الهاتف: <b id="modal-customer-phone"></b></li>
+                                    <li class="list-group-item">البريد الإلكتروني: <b id="modal-customer-email"></b></li>
+                                    <li class="list-group-item">التاريخ: <b id="modal-date-added"></b></li>
+                                    <li class="list-group-item">الوصف: <b id="modal-description"></b></li>
+                                </ul>
+                                <div class="notification print-note">
+                                    <a href="#" class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2" id="modal-print-button" onclick="offlinePrint()">
+                                        <i class="fa fa-print"></i>
+                                        طباعة الفاتورة
+                                    </a>
+                                    <a class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2" id="modal-collect-button" onclick="offlinePrint()">
+                                        <i class="fa fa-newspaper-o"></i>
+                                        تحصيل الفاتورة
+                                    </a>
+                                    <a class="button is-large btn-align accent-btn raised rounded btn-outlined mt-2" id="modal-edit-button">
+                                        <i class="fas fa-edit"></i>
+                                        تعديل الفاتورة
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="column is-4">
+                            <ul class="list-group invoice-list">
+                                <li class="list-group-item">مقدار الخصم: <b id="modal-discount"></b></li>
+                                <li class="list-group-item">المبلغ الإجمالي بعد الخصم: <b id="modal-subtotal"></b></li>
+                                <li class="list-group-item">نسبة الضريبة: <b id="modal-tax-percentage"></b></li>
+                                <li class="list-group-item">المبلغ المطلوب بعد الضريبة: <b id="modal-total"></b></li>
+                                <li class="list-group-item">طريقة الدفع: <b id="modal-payment-method"></b></li>
+                            </ul>
+                        </div>
+                        <div class="column">
+                            <div class="has-text-right">
+                                <img id="modal-qr-code" src="" height="200" width="200" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="columns is-desktop">
+                        <div class="column is-12">
+                            <div class="table-is-responsive">
+                                <h3 class="title" style="text-align:center">الخدمات</h3>
+                                <table class="responsive-table is-accent mb-40" id="modal-services-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="has-text-white">#</th>
+                                            <th class="has-text-white">الخدمة</th>
+                                            <th class="has-text-white">الساعة</th>
+                                            <th class="has-text-white">التاريخ</th>
+                                            <th class="has-text-white">الكمية</th>
+                                            <th class="has-text-white">السعر</th>
+                                            <th class="has-text-white">الوصف</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <footer class="modal-card-foot">
+            <button class="button is-danger" onclick="closeOfflineModal()">إغلاق</button>
+        </footer>
+    </div>
+</div>
+
+<!-- Modal for offline payment collection -->
+<div class="modal" id="modal-payment-modal">
+    <div class="modal-background"></div>
+    <div class="modal-card">
+        <header class="modal-card-head">
+            <p class="modal-card-title">تحصيل الفاتورة</p>
+            <button class="delete" aria-label="close" onclick="closeOfflinePaymentModal()"></button>
+        </header>
+        <section class="modal-card-body">
+            <form id="modal-payment-form">
+                <div class="field">
+                    <label class="label" for="modal-invoice-id">رقم الفاتورة</label>
+                    <div class="control">
+                        <input class="input" type="text" id="modal-invoice-id" readonly>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modal-to-paid">المبلغ المستحق</label>
+                    <div class="control">
+                        <input readonly class="input" type="number" id="modal-to-paid" step="0.01" min="0">
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modal-amount-paid">المبلغ المدفوع</label>
+                    <div class="control">
+                        <input class="input" type="number" id="modal-amount-paid" step="0.01" min="0" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modal-payment-method">طريقة الدفع</label>
+                    <div class="control">
+                        <div class="select is-fullwidth">
+                            <select id="modal-payment-method" required>
+                                <option value="" disabled selected>اختر طريقة الدفع</option>
+                                <option value="cash">نقدي</option>
+                                <option value="credit_card">بطاقة ائتمان</option>
+                                <option value="bank_transfer">تحويل بنكي</option>
+                                <option value="mobile_payment">دفع عبر الهاتف</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modal-payment-date">تاريخ الدفع</label>
+                    <div class="control">
+                        <input class="input" type="date" id="modal-payment-date" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="label" for="modal-notes">ملاحظات</label>
+                    <div class="control">
+                        <textarea class="textarea" id="modal-notes" rows="4"></textarea>
+                    </div>
+                </div>
+            </form>
+        </section>
+        <footer class="modal-card-foot">
+            <button class="button is-danger" onclick="closeOfflinePaymentModal()">إلغاء</button>
+            <button class="button is-primary" onclick="submitOfflinePayment()">تأكيد الدفع</button>
+        </footer>
+    </div>
+</div>
+
